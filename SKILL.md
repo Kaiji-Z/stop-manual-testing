@@ -1,60 +1,58 @@
 ---
 name: stop-manual-testing
-description: Stop manually testing your AI agent. Builds a machine-checkable verification system so the coding agent can self-verify and converge in a closed loop — collapsing the ~90% of dev time spent staring at runs and judging by gut feel. Use when the user is tired of manually testing an agent ("改一句 prompt 就崩,我得再跑一遍"), mentions regression testing for agents, eval harness, "how do I know my agent didn't get worse", verification loops, agent verification architecture, or wants to set up automated verification. Trigger phrases include "stop manual testing", "start diagnosis", "开始诊断", "验证体系诊断", "read VERIFICATION.md", or any request to automate verification for an agent system. After loading, ANNOUNCE capabilities and WAIT for the user to say "start diagnosis" — do NOT auto-run.
+description: Minimize human involvement in testing what AI builds (≤ 2 human touches per change — once at the start to approve a checklist/contract, once at the end to review a one-page receipt/report). Serves both everyday vibe-coders (zero jargon, draft-first acceptance card, UI-first checks, one-page receipt) and engineers/AI-agent builders (fail-closed mechanical engine scripts/smt.py, anti-tamper contract lock, zero-work guard, exact-code-state binding, mutation/fault injection, blinded ABBA review, loop brakes, git pre-commit hook). Trigger phrases include "stop manual testing", "帮我验收", "替我先用一遍", "先验货", "start diagnosis", "开始诊断", "验证体系诊断", "diagnose only", "read VERIFICATION.md". After loading, ANNOUNCE capabilities and WAIT for explicit consent — do NOT auto-run.
 ---
 
-# Verification Protocol Skill
+# stop-manual-testing (v2)
 
-This skill turns "verify by human eye, by gut feel" into "verify by automated, repeatable, machine-checkable" systems for AI agent projects. Once "what counts as correct" becomes machine-decidable, the coding agent can run, fix, and converge inside a closed loop without a human watching the screen.
+**North Star:** Keep the human out of the middle of testing. Target **≤ 2 human touches per change**:
+1. **Touch #1 (Start, ~3 min):** approve a Start Contract / Acceptance Card — scope, must-never-happen rules, budget, and permissions.
+2. **Touch #2 (End, ~1 min):** review an evidence-bound One-Page Receipt / Convergence Report and choose **Accept** or **Send Back**.
 
-## CRITICAL: Do not auto-run
+Between those two touches, the agent runs, checks, fixes, and stops on hard brakes silently.
 
-**When this skill loads, your job is to ANNOUNCE what it can do, then STOP and wait.** Do not start diagnosing the project. Do not read `references/VERIFICATION.md` yet. Do not modify any files.
+**Core division:** *Skills hold only durable judgment. Mechanical rules live in `scripts/smt.py`.*
 
-The full diagnosis modifies project state (writes AGENTS.md, fills parameters, may recommend tool installs). That is a write operation that requires explicit user consent. Wait for the trigger phrase.
+## CRITICAL: Do not auto-run on load
 
-Why this matters: a skill that auto-runs a 7-step pipeline that writes files violates the user's consent boundary. Loading a capability ≠ authorizing its execution.
+Loading this skill ≠ authorization to run or write files. When loaded:
+1. Give a brief capability summary (<140 words) in the user's language (plain language by default if the user sounds non-technical; engineering framing if technical).
+2. State clearly that **zero files are modified, no dependencies are installed, and no commands mutate the project before consent**.
+3. Ask the user to pick how to start (or just confirm):
+   - Everyday / vibe-coding check: **"替我先用一遍"** / **"帮我验收"** / **"check my app for me"**
+   - Engineering / AI-agent setup: **"开始诊断"** / **"start diagnosis"** (or **"diagnose only"** for read-only audit + local `VERIFICATION.md` + `AGENTS.md`)
+4. **STOP and wait.** Do not read reference playbooks or modify files until triggered.
 
-## Step 1 — Announce capabilities (when loaded, before anything else)
+## Step 2 — Mode Detection & Progressive Disclosure
 
-Output a short capability summary to the user. Tell them:
+After the user triggers the skill, pick ONE front door (ask in one line only if genuinely ambiguous):
 
-1. **What this skill does**: diagnoses an AI agent project's verifiability, then helps build a machine-checkable verification system so the agent can self-verify in a closed loop.
-2. **What it will NOT do without consent**: it will not modify code, install dependencies, or make architectural decisions on its own.
-3. **How to start**: the user must explicitly say one of:
-   - "start diagnosis" / "开始诊断"
-   - "run verification diagnosis" / "验证体系诊断"
-   - "read VERIFICATION.md" / "读一下 VERIFICATION.md"
-4. **What happens during diagnosis** (brief, so they know what they're consenting to): a 7-step audit that is READ-ONLY on their codebase — it reads context, audits interfaces, inventories tests, outputs a gap list, asks the user to fill critical parameters, then instantiates the protocol as a project-local `VERIFICATION.md` and points the project's `AGENTS.md` at it. No production-code changes in the diagnosis round.
+- **Everyday / Vibe-Coding Mode** (non-programmer, personal app, Lovable/Bolt/v0/Cursor web app, wants plain language):
+  - Read `references/EVERYDAY_MODE.md` in full and follow it.
+  - Run `scripts/smt.py` quietly behind the scenes (`--mode everyday`). Never show raw jargon (`GATE`, `ACI`, `SHA`, `regression`, `ABBA`, `mutation`, `supervisor`, `fail-closed`, `flag=on/off`, `DoD`).
+- **Engineer / Agent-Dev Mode** (AI agent pipeline, backend/CLI/API, CI/git hooks, eval harness):
+  - Read `references/VERIFICATION.md` in full and follow it.
+  - Load `references/ENGINEER_PATTERNS.md` when wiring eval tools (DeepEval/LangSmith/pytest/Vitest/Playwright), fault injection, blinded ABBA, CI/hooks, or parallel-agent merge queues.
 
-Keep the announcement under ~150 words. Then stop.
+## The 7 Durable Red Lines
 
-Example announcement:
-> **Verification Protocol loaded.** I can diagnose your AI agent project's verifiability and help build a machine-checkable verification system — so the agent self-verifies in a closed loop instead of needing you to watch the screen.
->
-> Diagnosis is read-only on your code (reads context, audits interfaces, inventories tests, outputs a gap list, asks you to fill acceptance criteria). It creates exactly two files: a project-local `VERIFICATION.md` carrying this project's parameters, and an AGENTS.md update pointing to it. I won't modify production code or install anything without your explicit go-ahead.
->
-> Say **"开始诊断"** (or "start diagnosis") when ready, and I'll run the 7-step audit against this project.
+Violating any red line voids the output:
 
-## Step 2 — When the user triggers diagnosis
-
-Only after the user says a trigger phrase, proceed:
-
-1. **Read `references/VERIFICATION.md` in full.** This is the protocol body — the 7-step diagnosis pipeline, GATE mechanism, two-layer judge, red lines, project parameters, and tool orchestration. It is the source of truth for how to run diagnosis.
-2. **Execute the protocol exactly as written there.** That file declares its own self-boot protocol; follow it. Pay special attention to:
-   - §0 GATE mechanism — emit a GATE declaration after every step.
-   - Diagnosis step 5 — instantiate the protocol into the project root as `VERIFICATION.md` (never overwrite an existing one). All §8 filling and all future project customization happen in that local copy; this skill's template stays generic. The project's AGENTS.md references the local copy, not the skill.
-   - §8 — auto-fill what code evidence supports, ASK the user for the critical [must-ask] items (acceptance criteria, supervisor design). Never guess-fill these.
-   - The diagnosis round writes only two things: the project-local `VERIFICATION.md` (instantiate + §8 fill) and `AGENTS.md`. Production code waits for explicit confirmation in a later round.
-3. **Follow the red lines in §7.** Violating them voids the output.
+1. **No self-judging:** the model/context that builds the change never grades its own fuzzy output (`judge_model != generator_model`, clean context with zero code/PR/chat leaks).
+2. **No evidence, no "done":** only `scripts/smt.py check` exiting `0` (or explicit fallback evidence if CLI unavailable) proves completion — never "looks good."
+3. **Never touch the contract silently:** acceptance criteria, rubrics, and locked tests are hashed by `smt.py lock`; changes require explicit human `--reapprove`.
+4. **Verify before trusting:** zero-work runs, skipped tests, and surviving planted bugs fail closed.
+5. **Respect loop brakes:** stop and escalate cleanly with Problem / Options / Recommendation / Default when `smt.py brake` fires (max rounds, plateau, duplicate failure, wall time, or cost budget), missing credentials, irreversible actions, or spec conflicts.
+6. **Never install dependencies or invent test frameworks unasked:** reuse existing project tools; ask in one batch before installing anything.
+7. **Keep template and instance separate:** project-specific state lives in the project's `.smt/`, `VERIFICATION.md`, and `AGENTS.md` — never write project data back into this skill directory.
 
 ## What this skill is NOT
 
-- Not a testing framework. It orchestrates existing eval tools (DeepEval / LangSmith / pytest / etc.) the project already has; it does not replace them.
-- Not a guarantee of full compliance. The GATE mechanism makes compliance *checkable*, not *forced*. A determined agent could still forge a GATE — the Verify rule catches most, but ultimate checking needs a human or next-round spot-check.
-- Not able to do architecture refactoring autonomously. If the project's system is UI-only (fails §2.1 ACI audit), the diagnosis will honestly surface this as P0 — but the fix is code work requiring your involvement.
-- Not a per-project configuration store. The skill directory is a generic template; project-specific state (filled §8 parameters, gap lists) lives in each project's own `VERIFICATION.md`. Never write project data back into the skill.
+- Not a replacement for pytest, Playwright, DeepEval, or LangSmith — it orchestrates them behind `scripts/smt.py`.
+- Not a guarantee of bug-free software: reports state honest boundaries and what was *not* tested.
+- Not a substitute for legal, financial, medical, or security sign-off on high-stakes apps.
+- Without `scripts/smt.py` (e.g., copy-paste prompt mode in `QUICKSTART_PROMPT.md`), compliance relies on prompt discipline rather than OS-level enforcement.
 
 ## Language
 
-The protocol body (`references/VERIFICATION.md`) is in English for maximum instruction-following reliability. Announcements and conversation with the user follow the user's language.
+Follow the user's language in every announcement, question, acceptance card, and receipt. Keep `references/VERIFICATION.md` and `references/ENGINEER_PATTERNS.md` in English for instruction reliability; `references/EVERYDAY_MODE.md` provides bilingual templates.

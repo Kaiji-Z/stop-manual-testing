@@ -1,224 +1,194 @@
-# VERIFICATION PROTOCOL
+# VERIFICATION PROTOCOL (v2.0)
 
-> **READ THIS FIRST. Opening this file = trigger to execute. No further user instruction required.**
-> A trigger phrase such as "read VERIFICATION.md" authorizes all actions defined herein.
-
-**First principle: your work is not done unless there is machine-checkable evidence that it is done.**
-"I ran it and it looks right" does not count. "Tests converge under both flag=on and flag=off" counts.
+> **Self-boot engineering protocol.** Loaded when the user triggers engineering diagnosis or development in this repository.
+> **First principle:** Work is not done unless machine-checkable evidence proves it is done. Mechanical rules live in `scripts/smt.py`; this file holds durable judgment.
+> **North Star:** Minimize human involvement to **≤ 2 touches per feature/change** (Touch #1: Start Contract; Touch #2: Convergence Report).
 
 ---
 
-## EXECUTION OVERVIEW (every step must emit a GATE declaration, see §0)
+## Language Rule
 
-### Trigger → Diagnosis Pipeline (7 steps, none may be skipped)
-
-```
-1. Read context: this file + AGENTS.md + CLAUDE.md/GEMINI.md + README + build config + directory tree + backend entry + test entry
-2. ACI audit (§2): judge 2.1 / 2.2 / 2.3 one by one. Each item MUST carry evidence (file:line).
-3. Test infra inventory: regression / assertions / supervisor / flag — four items.
-4. Output gap list: a table sorted by P0/P1/P2, with remediation plan.
-5. Instantiate the protocol locally, then fill Project Parameters (§8):
-   a. If no VERIFICATION.md exists in the project root, copy this protocol there. That project-local copy is now THE instance: all §8 filling, all future updates, all project customization happen in it. The global skill template stays generic and untouched.
-   b. If a project-local VERIFICATION.md already exists (previous run or manual install), use it — never overwrite it; its filled §8 is this project's state.
-   c. Then fill §8 in the local copy: [auto-fill] items by scanning code with evidence; [must-ask] items by asking the developer in one batch.
-6. Update AGENTS.md: paste audit / status / backlog + a top-level reference pointing to the PROJECT-LOCAL `VERIFICATION.md` (§9 template), not to the skill.
-7. Stop and report: one-line stage summary + top-3 P0 items + ask "ready to start remediation?"
-```
-
-**Writes allowed this round: the project-local `VERIFICATION.md` (instantiate + §8 fill) and `AGENTS.md`. Modifying production code is FORBIDDEN.** Remediation requires user confirmation, next round.
+All conversation with the developer — announcements, Start Contract questions, gap-list reports, escalations, and final summaries — follows the developer's language. Never paste English templates verbatim at a non-English speaker.
 
 ---
 
-## §0 GATE MECHANISM (Declare-Verify-Enforce — the lifeline of the whole protocol)
+## §0 MECHANICAL GATE (replaces prose-only self-declarations)
 
-> This is the core mechanism against "agent skipping steps." LLMs naturally drop steps in multi-step pipelines; "please follow strictly" cannot stop it. This mechanism makes compliance visible, checkable, and blocking-on-mismatch.
+In v2, compliance is enforced by **`scripts/smt.py`** (zero-dependency Python 3.10+ engine), copied into `.smt/smt.py` during `init`:
 
-**After each step completes, you MUST emit a GATE declaration at the end of that step's output. Fixed format:**
+- `smt.py init` — initialize `.smt/contract.json` and `.smt/state.json`
+- `smt.py lock` — validate contract, reject self-judging (`judge_model == generator_model`), SHA-256 hash contract + `locked_files`, record Touch #1
+- `smt.py run` — execute checks with env secret redaction, exact git SHA + workspace fingerprint binding, test-count parsing, and **zero-work guard** (0 tests or disallowed skips fail closed)
+- `smt.py mutate` — plant a fault / temporary mutation (exact bytes restored in `finally:`); **mutant must be killed**
+- `smt.py blind` — anonymized **ABBA** order-swapped evaluation (`prepare` → `record` → `unblind`) with position-bias detection and `rule_eval` zero-lift rejection
+- `smt.py brake` — enforce loop brakes (`max_rounds`, `max_plateau_rounds`, `max_duplicate_failures`, `max_wall_minutes`, `max_cost_usd`)
+- `smt.py check` — THE fail-closed gate (exit `0` only when every applicable check passes)
+- `smt.py report` — generate evidence-bound Convergence Report (or Everyday Receipt)
+- `smt.py install-hook` — install `.git/hooks/pre-commit` calling `.smt/smt.py check`
 
-```
-GATE [step N]: DONE
-- Did: [concrete action + artifact location]
-- Evidence: [file:line / command output / developer answer quoted]
-- Next: [step N+1 name]
-A step without a GATE declaration is considered incomplete.
-```
-
-**Verify rules (self-check, every step):**
-- Every "Did" must have a matching "Evidence." No evidence = not done.
-- No "I think" / "probably" / "maybe" in a declaration. Compliance is boolean, not probabilistic.
-
-**Enforce rules (violation blocks the pipeline):**
-- Any step without a GATE → must NOT proceed to the next step
-- GATE declaration contradicts the artifact (claims AGENTS.md updated but file unchanged) → redo that step
-- A [must-ask] item filled without a developer answer → that step is void, re-ask
+**Fallback only if Python 3.10+ is unavailable:** emit explicit text declarations (`GATE [step N]: DONE | Did | Evidence | Next`) and warn the user that enforcement is soft (prose-only), not mechanical.
 
 ---
 
-## §1 YOUR ROLE
+## §1 ONE-SHOT START CONTRACT (Touch #1 — eliminates mid-flow stops)
 
-Old: write code → human tests → human judges correctness → you fix
-New: **first engineer "what counts as correct"** (assertions / regression / acceptance) → write code → **machine judges** → you self-correct until convergence
+v1 stopped three separate times during setup (after diagnosis, for §8.4/§8.5, and for §8.7). v2 merges setup into **ONE Start Contract** so the human answers once and steps out:
 
-Humans do not participate in runtime verification. They intervene only once, at the "define what counts as correct" stage.
+### Diagnosis → Start Contract Pipeline
+1. **Read context (read-only):** `VERIFICATION.md`, `AGENTS.md`, `CLAUDE.md`/`GEMINI.md`, `README`, build config, directory tree, entrypoints, test suite.
+2. **Automation feasibility audit (§2):** score Track A (ACI) or Track B (UI-First) with `file:line` evidence.
+3. **Test & eval infra inventory:** regression set, assertions, supervisor/judge, flags, existing runners (§8.7).
+4. **Gap list:** P0/P1/P2 table with remediation plan.
+5. **Instantiate local copy (template/instance split):**
+   - If no project-root `VERIFICATION.md` exists, copy this file there (`VERIFICATION.md`). That copy is THE instance; never write project state back into the global skill.
+   - If a project-root `VERIFICATION.md` already exists, never overwrite it — read and update its §8 in place.
+   - Fill `[auto-fill]` items with `file:line` evidence.
+6. **Update `AGENTS.md`** (§9 template) pointing to the project-local `VERIFICATION.md` and `.smt/smt.py check`.
+7. **Present ONE batched Start Contract** containing:
+   - Summary + top-3 P0 gaps
+   - All `[must-ask]` items in one shot: §8.4 supervisor design, §8.5 acceptance criteria + must-never-happen rules, §8.7 tool choice (only if none installed), §8.8 budget/brakes/writable directories/install permissions, and safe defaults if unanswered
+   - Ask once: **"Approve this contract to proceed autonomously, or reply 'diagnose only' to stop here?"**
 
----
-
-## §2 ACI AUDIT (judgment criteria for Diagnosis step 2)
-
-**If any of the three is below standard, the verification system spins idle.** Fix the architecture first, not write tests first.
-
-### 2.1 Runs without the UI
-- [ ] Backend can start independently, not depending on the frontend
-- [ ] Triggering a workflow has a CLI/API form, not requiring browser clicks
-- [ ] One complete workflow can run end-to-end in a headless environment (terminal/CI)
-
-### 2.2 Intermediate state is logged
-- [ ] Each workflow step (tool call / return / branch) has structured records
-- [ ] Records are retrievable programmatically, not only by eyeballing a web page
-- [ ] History is queryable after the run ends
-
-### 2.3 Programmatic interface
-- [ ] "View workflow status" / "fetch trace" have native interfaces
-- [ ] Prefer backend/frontend split / native API. **Do NOT** use MCP to simulate web interaction (worse on auth / corner cases / efficiency)
-
-**Judgment standard: MUST have file:line evidence. Never judge "meets standard" without evidence.**
+If the user replies **"diagnose only"**, stop after writing `VERIFICATION.md` and `AGENTS.md` (zero production-code changes). Once the user approves the Start Contract, run `smt.py init` + `smt.py lock` and proceed autonomously through implementation and verification until Touch #2 or a brake triggers.
 
 ---
 
-## §3 TWO-LAYER JUDGE (the core of the development workflow)
+## §2 AUTOMATION FEASIBILITY AUDIT
 
-### 3.1 Layer 1: Deterministic assertions — absolutely reliable, zero cost
-Never use an LLM where this layer can catch it. Typical form:
-```
-# Logic form (tool-agnostic):
-assert tool_was_called("search", within_steps=[3, 4])
-assert records_count_at_step(5) == 3
-assert branch_taken == "happy_path"
-```
-**Land on a tool (decided by §8.7 during diagnosis; do NOT invent your own syntax):**
-| Project has | How to assert | Detection signal |
-|---|---|---|
-| DeepEval | `assert_test(test_case, metrics=[ToolCorrectnessMetric()])` | `import deepeval` |
-| LangSmith | replay dataset + compare trace fields | `@traceable` decorator present |
-| pytest native | plain `assert` + fixture capturing trace | `pytest` in deps |
-| None | go to §8.7 [must-ask], pick a tool first | — |
+Every claim requires `file:line` evidence. Pick the track that fits the project:
 
-### 3.2 Layer 2: LLM judge (supervisor) — three iron rules
-1. **Context MUST be clean.** The supervisor does no development, knows nothing about how the code is written, sees only "the expected correct behavior." Once it knows the code, it scores its own people high — verification is void.
-2. **Quantitative scoring only, no right/wrong verdicts.** Score outputs that have no single answer; measure how much better / worse.
-3. **Ideally use a different model/prompt than the generator.**
+### Track A — ACI (preferred for AI agents, backends, CLIs, APIs)
+- **2.1 Runs without UI:** backend starts headless; workflows trigger via CLI/API; one end-to-end run finishes in terminal/CI.
+- **2.2 Intermediate state logged:** each step (tool call / return / branch) emits structured records retrievable programmatically after the run.
+- **2.3 Programmatic interface:** native APIs exist to fetch status and traces.
 
-Supervisor prompt template (must be isolated):
-```
-You are an acceptance judge. You see only two things: expected correct behavior + actual run trace.
-You do not know how the code is written, and do not need to.
-Score each dimension 0–10 and give deduction points: [dimension A/B/...]
-```
-**Land on a tool (by §8.7):**
-| Project has | How to call the supervisor |
-|---|---|
-| DeepEval | `GEval` / `FaithfulnessMetric` or custom metric (built-in scoring, but ensure the judge model differs from the generator) |
-| LangSmith | `RunEvalConfig` + `EvaluatorType.SCORE`; judge model specified in the evaluator |
-| None | go to §8.7 [must-ask] |
+### Track B — UI-First (valid for web apps, dashboards, vibe-coded prototypes)
+- **2.4 Previewable runtime:** app starts locally or exposes a preview URL without manual deployment.
+- **2.5 Headless browser drivable:** Playwright / browser automation / DOM & accessibility tree / console-error capture can execute core flows end-to-end.
+
+If neither Track A nor Track B passes, report as **P0** honestly — architectural split or preview tooling requires user approval before remediation.
 
 ---
 
-## §4 REGRESSION SET + FLAG
+## §3 TWO-LAYER JUDGE + BLINDED ABBA REVIEW
 
-- **Happy path = acceptance criteria, not a test case.** Write the happy path for each new feature, freeze it into the regression set.
-- **Fuzzy-input set:** collect wild inputs from real users / tests into the regression set.
-- **Every new feature MUST have a flag.** Run the SAME regression suite with flag=on and flag=off; compare "what got better / what got silently broken."
+### 3.1 Layer 1 — Deterministic Assertions (zero cost, absolute truth)
+Never spend an LLM judge on anything deterministic checks can catch:
+- Tool calls, step counts, branch taken, schema validity, numeric invariants, HTTP status, console errors, persistence across reload, secret scanning.
+- Land on existing project tools (see `references/ENGINEER_PATTERNS.md` for DeepEval / LangSmith / pytest / Vitest / Playwright / `SMT_CHECKS_RUN`).
 
-**Regression set landing (by §8.7):**
-| Project has | Where the regression set lives | How to run flag on/off |
-|---|---|---|
-| DeepEval | `test_*.py` + `@pytest.mark.eval` | `FEATURE_FLAG=X pytest` |
-| LangSmith | `client.create_dataset` + `list_examples` | two runs tagged with different metadata, then `client.compare_datasets` |
-| Self-built tests | `tests/regression/` + fixtures | CI matrix runs two envs |
+### 3.2 Layer 2 — Independent Blinded Supervisor (scores fuzzy quality)
+Three iron rules:
+1. **Clean context:** sees ONLY criteria + anonymized actual output. NEVER code implementation, PR descriptions, commit diffs, or developer chat history.
+2. **Quantitative scoring + live-repro blocking only:** score 0–10 per dimension. Only reproducible defects block acceptance; style nitpicks go to `smt.py park`.
+3. **Different model family & bounded rounds:** `judge_model != generator_model` (enforced by `smt.py lock` and `smt.py blind record`). Max **1–2 review rounds**.
+
+Use `smt.py blind prepare` → invoke isolated judge → `smt.py blind record` → `smt.py blind unblind` (ABBA order swap detects position bias automatically).
+
+### 3.3 Optional Red-Team Check (for high-stakes changes)
+Spawn one clean-context adversarial reviewer tasked specifically with *disproving* "done" — hunting missing criteria, edge cases, or unstated assumptions. Record genuine counterexamples as failing tests or report them as residual risks.
 
 ---
 
-## §5 CLOSED-LOOP SOP (develop any feature in this order — order cannot be changed)
+## §4 REGRESSION, FLAGS, FAULT INJECTION & RUN MANIFEST
+
+- **Happy path = acceptance criteria:** write the happy path into the regression set *before* feature code.
+- **Feature flag:** every risky feature gets a flag (default off). Run `smt.py run --label baseline` (flag=off) and `smt.py run --label candidate` (flag=on) against the same suite.
+- **Verify the verifier (Shift Left):** a test suite that passes on broken code proves nothing. Use `smt.py mutate` (env fault flag or safe `--target/--find/--replace` in-place mutation) to verify planted bugs are **KILLED**.
+- **Run manifest (agent-side exact-SHA):** every `smt.py run` writes `.smt/runs/<id>.json` with `git_head`, `workspace_fingerprint`, redacted `env_overrides`, `model`, `seed`, `tokens_used`, `cost_usd`, `duration_seconds`, and parsed test counts.
+- **Reproducibility:** pin seeds where applicable (`--seed`) so failures replay deterministically.
+
+---
+
+## §5 CLOSED-LOOP SOP, BRAKES & ESCALATION
 
 ```
-1. Design the regression test: write the happy path (acceptance) → write assertion points → decide which fuzzy parts go to the supervisor. Not one line of feature code written yet.
-2. Design the flag: default off; ensure off == pre-change behavior.
-3. Write code: implement the flag=on behavior.
-4. Run the closed loop: flag=off records baseline → flag=on runs same suite → assertions + supervisor judge.
-5. Fix per feedback: off regressed → fix; on below acceptance → revise. Back to step 4.
-6. Convergence stop (see §6 DoD).
+1. Lock acceptance tests & contract FIRST (no feature code yet; smt.py lock hashes contract + locked_files).
+2. Add feature flag (default off) if applicable; record baseline via smt.py run --label baseline.
+3. Implement candidate change within authorized directories.
+4. Run smt.py run --label candidate (or --label check) + Layer 1 assertions + optional smt.py mutate.
+5. On failure: run smt.py brake.
+   - CONTINUE → diagnose, fix, repeat step 4.
+   - STOP_ESCALATE → stop immediately and send structured escalation packet.
+6. Run blinded ABBA review (smt.py blind) for fuzzy criteria (max 1–2 rounds). Park non-blockers via smt.py park.
+7. Run smt.py check (must exit 0), then smt.py report --mode engineer (Touch #2).
 ```
 
-**Humans do not participate in runtime verification within this flow.** They intervene only once before step 1 (to define acceptance).
+**Valid mid-loop escalation triggers (nothing else should interrupt the human):**
+- `missing_credentials`
+- `irreversible_action` (data deletion, prod deploy, external send, spending real money)
+- `budget_exhausted` / `max_rounds` / `max_wall_minutes` / `max_cost_usd`
+- `duplicate_failure` / `max_plateau_rounds`
+- `spec_conflict` (contradictory requirements)
+
+Every escalation includes: **Problem · Options (A/B) · Recommendation · Default if no reply.**
 
 ---
 
-## §6 DEFINITION OF DONE (machine-checkable "complete")
+## §6 DEFINITION OF DONE & CONVERGENCE REPORT (Touch #2)
 
-A feature is done if and only if ALL hold:
-- [ ] happy path written as a regression test, in the regression set
-- [ ] §3.1 assertions all pass under flag=on
-- [ ] supervisor score reaches the preset threshold
-- [ ] flag=off runs the same suite, no regression vs baseline
-- [ ] the feature has a flag, can be turned off to roll back anytime
-- [ ] all of the above reproducible by one command, no human screen-watching
+A change is done **iff `python3 .smt/smt.py --project . check` exits `0`**, verifying:
+- Approved contract & intact SHA-256 lock (`contract_exists`, `contract_lock_intact`)
+- Independent supervisor when enabled (`supervisor_independent`)
+- Latest check/candidate exit 0 (`latest_run_passed`)
+- Zero-work guard + no disallowed skips (`zero_work_guard`)
+- Exact git SHA & workspace fingerprint match (`exact_code_state`)
+- Flagged baseline passed (`baseline_passed`, when `flags.enabled`)
+- Planted bug killed (`mutation_killed`, when `require_mutation_kill`)
+- Blinded ABBA verdict `PASS` (`blind_eval_passed`, when `require_blind_eval`)
 
-**"Done" is a machine-judged claim, not your subjective opinion.**
+Generate Touch #2 with `smt.py report --mode engineer`. It includes verdict, exact SHA/fingerprint, round trajectory, mutation & blind summary, cost/touch ledger, residual risks, parking lot, and accept/reject recommendation.
 
----
-
-## §7 RED LINES (violation voids the output) — consolidated here, not repeated elsewhere
-
-1. MUST NOT be your own judge (supervisor context must be clean)
-2. MUST NOT claim done without a regression test
-3. MUST NOT skip §5 step 1 and jump to code
-4. MUST NOT use "feels right" as a convergence stop
-5. MUST NOT let verification live only in the UI
-6. After changing prompt / model / any non-deterministic component, MUST run full regression
-7. **MUST NOT guess-fill any [must-ask] item in §8**
-8. **MUST NOT reinvent the wheel**: when the project already has an eval tool (§8.7), §3/§4 MUST use its API; do not invent assertion syntax or a regression framework
-9. **MUST NOT install dependencies on your own**: when §8.7 detects no tool, recommend via [must-ask]; the developer decides and installs; the agent MUST NOT `pip install` / `npm install`
+After human review:
+- Log `smt.py touch --stage final_review --minutes <M>`
+- Any missed bug → `smt.py learn --criterion "..." --kind must_never --escaped-defect` (re-lock via `--reapprove` next cycle).
 
 ---
 
-## §8 PROJECT PARAMETERS (filled during Diagnosis step 5, in the PROJECT-LOCAL copy)
+## §7 RED LINES (violation voids the output)
 
-> This section is the per-project customization zone. It is meaningful only in a project-local instance — a global template with filled §8 items is cross-project contamination. Filling always targets the copy instantiated in Diagnosis step 5a/5b.
+1. MUST NOT judge your own output (`judge_model == generator_model` or leaked code/chat context).
+2. MUST NOT claim done when `smt.py check` exits non-zero (or without a regression check).
+3. MUST NOT skip writing/locking acceptance checks before feature code.
+4. MUST NOT stop by gut feel ("looks right") or ignore zero-work/skip failures.
+5. MUST NOT modify `.smt/contract.json`, rubrics, or `locked_files` without human `--reapprove`.
+6. MUST NOT ignore `smt.py brake` triggers or silently exceed budget.
+7. MUST NOT guess-fill `[must-ask]` items in §8.
+8. MUST NOT reinvent an existing eval framework (§8.7) or install dependencies without explicit approval.
+9. MUST NOT write project-specific data back into the global skill directory.
 
-**[auto-fill]** = scan code with evidence (file:line); missing evidence → fill "none, needed", no guessing
-**[must-ask]** = ask the developer per the template; fill after an answer; before that fill "pending"; guessing forbidden
+---
 
-**Language rule:** all conversation with the developer — announcements, the [must-ask] questions in §8.4 / §8.5, gap-list reports — follows the developer's language. Infer it from their messages; never paste the English templates verbatim at a non-English speaker.
+## §8 PROJECT PARAMETERS (filled in PROJECT-LOCAL `VERIFICATION.md` only)
 
-### 8.1 System entry [auto-fill]
-- Backend start command: [evidence]
-- CLI/API command to trigger a workflow: [evidence]
-- Command/API to fetch a trace: [evidence, or "none, needed"]
+`[auto-fill]` = scan code with `file:line` evidence (missing → `"none, needed"`).
+`[must-ask]` = ask in the single Start Contract batch; never guess.
 
-### 8.2 Test infra [auto-fill]
-- Regression run command: [evidence]
-- Regression set directory: [evidence]
-- Assertion framework: [evidence, or "none, needed"]
+### 8.1 System entry `[auto-fill]`
+- Start / preview command: `[evidence]`
+- CLI/API trigger command (or preview URL): `[evidence]`
+- Trace / log retrieval command: `[evidence, or "none, needed"]`
 
-### 8.3 Flag mechanism [auto-fill]
-- How flags are defined and read: [evidence, or "none, design during remediation"]
+### 8.2 Test infra `[auto-fill]`
+- Regression run command: `[evidence]`
+- Regression set directory: `[evidence]`
+- Assertion framework: `[evidence, or "none, needed"]`
 
-### 8.4 Supervisor design [must-ask] ⚠️ critical
-> Cannot be auto-filled: the agent's default inclination is "give more context," which exactly violates the §3.2 clean-context iron rule.
-Template (ask all at once):
-1. Which model scores the fuzzy parts?
-2. What are the scoring dimensions?
+### 8.3 Flag mechanism `[auto-fill]`
+- How flags are defined and read: `[evidence, or "none, design during remediation"]`
+
+### 8.4 Supervisor design `[must-ask]`
+1. Judge model (must differ from generator model)?
+2. Scoring dimensions?
 3. Passing threshold per dimension?
-4. What MUST the supervisor prompt NOT contain? (default forbid: code implementation / PR description / commit / dev conversation)
+4. Forbidden context (default: code implementation, PR description, commit diff, dev conversation)?
 
-### 8.5 Acceptance criteria [must-ask] ⚠️ critical
-> Cannot be auto-filled: reverse-engineering from existing tests would freeze existing bugs as "the standard."
-Template (ask all at once):
-1. Happy path of the core workflow? (input → tool → branch → output)
-2. 3–5 acceptance criteria, shaped like "under condition X, should Y"?
-3. Reverse acceptance criteria (behaviors that MUST NEVER happen)?
+### 8.5 Acceptance criteria `[must-ask]`
+1. Core happy path (input → steps → output)?
+2. 3–5 measurable criteria ("under condition X, should Y")?
+3. Reverse criteria (must NEVER happen)?
 
-### 8.6 Fill status (maintained by the agent)
+### 8.6 Fill status
 
 | Item | Category | Status | Source |
 |---|---|---|---|
@@ -228,43 +198,58 @@ Template (ask all at once):
 | 8.4 | must-ask | | |
 | 8.5 | must-ask | | |
 | 8.7 | auto-fill→must-ask | | |
+| 8.8 | must-ask | | |
+| 8.9 | auto-fill | | |
 
-### 8.7 Eval toolchain [auto-fill→must-ask] ⚙️ orchestration item
+### 8.7 Eval toolchain `[auto-fill→must-ask]`
+Scan `requirements.txt` / `pyproject.toml` / `package.json` / `go.mod`:
+- [ ] `deepeval` / `langsmith` / `pytest` / `jest` / `vitest` / `playwright` / other `[evidence]`
+If at least one exists → wire §3/§4 onto its API. If none exist → recommend 2 stack-appropriate options inside the Start Contract; **never self-install**.
 
-> **This is the master switch for landing §3/§4.** Detect first, decide second: if the project already has an eval tool, use its API (saves time); if not, recommend via [must-ask], **self-installation forbidden** (introducing a dependency is a decision with side effects, owned by the developer).
+### 8.8 Budget, Brakes & Permissions `[must-ask]`
+- Writable directories: `[default: repo working branch only]`
+- Dependency-install permission: `[default: forbidden without asking]`
+- `max_human_touches`: `2` · `max_rounds`: `8` · `max_plateau_rounds`: `2` · `max_duplicate_failures`: `2` · `max_wall_minutes`: `45` · `max_cost_usd`: `[null or cap]`
+- Gate flags: `require_zero_work_guard=true`, `allow_skipped_tests=false`, `require_exact_sha=true`, `require_mutation_kill=[false/true]`, `require_blind_eval=[false/true]`
 
-**Step 1 [auto-fill]: detect existing tools (scan dependency files)**
-Scan `requirements.txt` / `pyproject.toml` / `package.json` / `go.mod` etc., fill "installed" or "none" for each:
-- [ ] `deepeval`? [evidence]
-- [ ] `langsmith` / `langchain` with eval module? [evidence]
-- [ ] `pytest`? [evidence]
-- [ ] `jest` / `vitest` (Node)? [evidence]
-- [ ] other eval tool? [evidence]
-
-**Detected at least one → §3/§4 land on that tool's API. Fill: "using [tool name]".**
-
-**Step 2 [must-ask] (triggers only if Step 1 is all "none"):** recommend per tech stack, **do NOT self-install**, ask in one batch:
-```
-The project has no eval tool yet. For your stack [fill: detected language/framework],
-I recommend one of these to implement the §3/§4 verification system:
-  - [rec 1 + one-line reason]
-  - [rec 2 + one-line reason]
-Which one? Once confirmed I will wire it up (I will NOT pip/npm install myself; wait for you to install).
-```
-Fill after answer: "awaiting install of [chosen tool]". **Until installed, §3/§4 tool-API lists are written but marked "pending tool readiness".**
+### 8.9 Protocol Version `[auto-fill]`
+- Template version: `2.0`
+- Engine path: `.smt/smt.py`
+- Contract file: `.smt/contract.json`
+- Last synced date: `[YYYY-MM-DD]`
 
 ---
 
-## §9 AGENTS.md TEMPLATE (used in Diagnosis step 6)
+## §9 AGENTS.md TEMPLATE (instantiated in Diagnosis step 6)
 
 ```markdown
 # {project name} · Agent Development Guide
 
-## Mandatory protocol
-Before developing any feature or changing any code, read and follow the project-local `VERIFICATION.md`.
-It carries this project's §8 parameters — edit it here, in this repo, never in a global skill directory.
-Output that violates a red line in VERIFICATION.md §7 is void.
+## Mandatory Verification Protocol
+Before changing code or claiming a task done:
+1. Read and follow the project-local `VERIFICATION.md` (not the global skill template).
+2. Contract and state live in `.smt/`. Never edit `.smt/contract.json` or locked tests without explicit human `--reapprove`.
+3. Every change must pass `python3 .smt/smt.py --project . check` (exit 0) before committing or reporting completion.
+4. Respect loop brakes (`python3 .smt/smt.py --project . brake`). Escalate cleanly instead of spinning.
+5. Output violating any red line in `VERIFICATION.md` §7 is void.
 
-## Project overview / Build & run / Verification system status / Test infra status / Verification backlog / Project-specific conventions
-[filled by the diagnosis pipeline]
+## Project overview / Automation track / Test infra / Backlog / Conventions
+[filled by diagnosis]
 ```
+
+---
+
+## §10 EVOLVE — Eval Every Protocol / Rubric / Prompt Edit
+
+Borrowed directly from Lauren Tan's *"every skill edit ships behind a blinded A/B eval"*:
+1. Before modifying `VERIFICATION.md`, a supervisor rubric, or a system prompt, capture outputs from the current version (`baseline.txt`) and the edited version (`candidate.txt`) on the same task set.
+2. Run a blinded ABBA evaluation with `--purpose rule_eval`:
+   ```bash
+   python3 .smt/smt.py blind prepare --baseline-file baseline.txt --candidate-file candidate.txt --repeats 2 --purpose rule_eval
+   ```
+3. Score with an independent judge model, record rounds, then run `smt.py blind unblind`.
+4. **Ship or Drop:**
+   - `PASS` (candidate beats baseline without position bias) → adopt the edit.
+   - `REGRESS` → drop the edit.
+   - `ZERO_LIFT` → delete the rule (ablation keeps instructions short and high-signal).
+   - `INCONCLUSIVE_BIAS` → fix rubric clarity or increase `--repeats`.

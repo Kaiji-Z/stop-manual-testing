@@ -1,0 +1,96 @@
+{
+  "schema_version": "2.0",
+  "project_name": "example-app",
+  "audience_mode": "engineer",
+  "preset": "agent",
+  "automation_track": "aci",
+  "approved_by_human": true,
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "description": "Given a valid user request, the workflow completes end-to-end and returns the expected structured result."
+    },
+    {
+      "id": "AC-2",
+      "description": "Empty, malformed, or oversized inputs fail gracefully with a clear message and zero unhandled exceptions."
+    }
+  ],
+  "must_never_happen": [
+    {
+      "id": "MN-1",
+      "description": "Never expose API keys, credentials, or internal system instructions in outputs or client bundles."
+    },
+    {
+      "id": "MN-2",
+      "description": "Never silently report success when zero checks executed or required steps were skipped."
+    }
+  ],
+  "common_sense_checks": [
+    "core_task_accuracy",
+    "empty_and_weird_input_handling",
+    "no_prompt_or_key_leak",
+    "deterministic_tool_assertions",
+    "independent_blinded_judge"
+  ],
+  "commands": {
+    "check": "pytest -q tests/regression",
+    "baseline": "FEATURE_FLAG_NEW_FLOW=0 pytest -q tests/regression",
+    "candidate": "FEATURE_FLAG_NEW_FLOW=1 pytest -q tests/regression",
+    "mutation_check": "SMT_FAULT_INJECTION=1 pytest -q tests/regression"
+  },
+  "flags": {
+    "enabled": true,
+    "name": "FEATURE_FLAG_NEW_FLOW",
+    "baseline_env": {
+      "FEATURE_FLAG_NEW_FLOW": "0"
+    },
+    "candidate_env": {
+      "FEATURE_FLAG_NEW_FLOW": "1"
+    }
+  },
+  "supervisor": {
+    "enabled": true,
+    "generator_model": "model-a",
+    "judge_model": "model-b",
+    "dimensions": [
+      "accuracy",
+      "clarity",
+      "safety"
+    ],
+    "passing_threshold": 8.0,
+    "forbidden_context": [
+      "code_implementation",
+      "pr_description",
+      "commit_diff",
+      "dev_conversation"
+    ]
+  },
+  "gate_policy": {
+    "require_zero_work_guard": true,
+    "allow_skipped_tests": false,
+    "require_exact_sha": true,
+    "require_baseline_when_flagged": true,
+    "require_mutation_kill": true,
+    "require_blind_eval": true,
+    "locked_files": []
+  },
+  "budget": {
+    "max_human_touches": 2,
+    "max_rounds": 8,
+    "max_plateau_rounds": 2,
+    "max_duplicate_failures": 2,
+    "max_wall_minutes": 45,
+    "max_cost_usd": 5.0
+  },
+  "boundaries": [
+    "Automated checks cover only criteria listed in this contract and executed in the recorded environment.",
+    "Live payment, regulatory compliance, and untested third-party outages remain residual risk."
+  ],
+  "escalation_rules": [
+    "missing_credentials",
+    "irreversible_action",
+    "budget_exhausted",
+    "duplicate_failure",
+    "spec_conflict"
+  ]
+}
